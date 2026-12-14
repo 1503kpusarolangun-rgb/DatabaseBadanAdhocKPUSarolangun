@@ -17,9 +17,11 @@ const row=c=>'<tr>'+c.map(x=>`<td>${x}</td>`).join('')+'</tr>';
 function options(id,values){const s=$(id),v=s.value,all=s.options[0].text;s.innerHTML=`<option value="">${esc(all)}</option>`+values.map(x=>`<option>${esc(x)}</option>`).join('');s.value=values.includes(v)?v:''}
 function go(id){Q('.page').forEach(p=>p.classList.toggle('active',p.id===id));Q('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.p===id));$('crumb').textContent=titles[id];$('side').classList.remove('open')}
 function bars(el,L,V){const max=Math.max(1,...V);el.innerHTML=L.map((l,i)=>`<div class="barcol"><div class="bar" style="height:${Math.max(4,V[i]/max*150)}px"><em>${num(V[i])}</em></div><div class="barlabel">${esc(l)}</div></div>`).join('')}
+const picked=new Set();
+function info(){$('selinfo').textContent=picked.size+' dipilih';const b=Q('[data-pick]'),a=$('all');if(a){a.checked=b.length>0&&b.every(x=>x.checked)}}
 function members(){const q=$('q').value.toLowerCase(),k=$('fcat').value,w=$('farea').value,s=$('fstat').value;
-table('members',['NAMA','JENIS KELAMIN','KATEGORI','KECAMATAN','DESA/KELURAHAN','JABATAN','PERIODE','STATUS','AKSI'],
-data.map((d,i)=>(d.nama.toLowerCase().includes(q)&&(!k||d.kategori===k)&&(!w||d.kecamatan===w)&&(!s||d.status===s))?row([...['nama','jk','kategori','kecamatan','desa','jabatan','periode'].map(f=>esc(d[f])),tag(d.status),`<button class="btn" data-del="${i}">Hapus</button>`]):'').filter(Boolean))}
+table('members',['<input type="checkbox" id="all" aria-label="Pilih semua">','NAMA','JENIS KELAMIN','KATEGORI','KECAMATAN','DESA/KELURAHAN','JABATAN','PERIODE','STATUS','AKSI'],
+data.map((d,i)=>(d.nama.toLowerCase().includes(q)&&(!k||d.kategori===k)&&(!w||d.kecamatan===w)&&(!s||d.status===s))?row([`<input type="checkbox" data-pick="${d.id}" ${picked.has(d.id)?'checked':''} aria-label="Pilih">`,...['nama','jk','kategori','kecamatan','desa','jabatan','periode'].map(f=>esc(d[f])),tag(d.status),`<button class="btn" data-del="${i}">Hapus</button>`]):'').filter(Boolean));info()}
 function recap(){const p=$('rper').value,w=$('rarea').value,k=$('rcat').value,a=active().filter(d=>(!p||d.periode===p)&&(!w||d.kecamatan===w)&&(!k||d.kategori===k));
 const g=l=>[num(count(l,'jk',JK[0])),num(count(l,'jk',JK[1])),num(l.length)];
 table('tgender',['KATEGORI','LAKI-LAKI','PEREMPUAN','TOTAL AKTIF'],[...CAT.map(c=>row([c,...g(a.filter(d=>d.kategori===c))])),row(['<b>TOTAL</b>',...g(a)])]);
@@ -38,10 +40,10 @@ function render(){const a=active(),kp=count(a,'kategori','KPPS')+count(a,'katego
 bars($('dashbars'),CAT,CAT.map(c=>count(a,'kategori',c)));
 Q('.gline').forEach((l,i)=>{const n=count(a,'jk',JK[i]);l.querySelector('.fill').style.width=(a.length?n/a.length*100:0)+'%';l.lastElementChild.textContent=num(n)});
 table('latest',['NAMA','KATEGORI','KECAMATAN','PERIODE','STATUS'],data.slice(-5).reverse().map(d=>row([esc(d.nama),d.kategori,esc(d.kecamatan),esc(d.periode),tag(d.status)])));
-['farea','rarea','area'].forEach(i=>options(i,uniq('kecamatan')));['rper','period'].forEach(i=>options(i,uniq('periode')));
+['farea','rarea','area'].forEach(i=>options(i,uniq('kecamatan')));['rper','period','xper'].forEach(i=>options(i,uniq('periode')));
 table('tpaw',['ANGGOTA','KATEGORI','WILAYAH','PERIODE','STATUS'],data.filter(d=>d.status==='PAW').map(d=>row([esc(d.nama),d.kategori,esc(d.kecamatan),esc(d.periode),tag(d.status)])));
 table('twil',['KECAMATAN','DESA/KELURAHAN'],[...new Set(data.map(d=>row([esc(d.kecamatan),esc(d.desa)])))].sort());
-table('tper',['NAMA PERIODE','JUMLAH DATA'],uniq('periode').map(p=>row([esc(p),num(count(data,'periode',p))])));
+table('tper',['NAMA PERIODE','JUMLAH DATA','AKSI'],uniq('periode').map(p=>row([esc(p),num(count(data,'periode',p)),`<button class="btn" data-per="${esc(p)}">Ekspor</button>`])));
 members();recap();draw()}
 const pick=(list,v)=>list.find(x=>x.toLowerCase()===v.toLowerCase());
 function clean(o){F.forEach(f=>o[f]=String(o[f]??'').trim().replace(/^'/,''));o.jk=pick(JK,({l:JK[0],p:JK[1]})[o.jk.toLowerCase()]||o.jk);o.kategori=pick(CAT,o.kategori);o.status=pick(ST,o.status);return F.slice(0,9).every(f=>o[f])?o:null}
@@ -69,7 +71,15 @@ $('addform').onsubmit=async e=>{e.preventDefault();const d=clean(Object.fromEntr
 $('members').onclick=e=>{const i=e.target.dataset.del;if(i!==undefined&&confirm('Hapus data '+data[i].nama+'?'))change(()=>api('DELETE','?id='+data[i].id))};
 $('wipe').onclick=()=>{if(data.length&&confirm('Hapus SEMUA '+data.length+' data? Tindakan ini tidak bisa dibatalkan.'))change(()=>api('DELETE','?all=1'))};
 Q('.nav button').forEach(b=>b.onclick=()=>go(b.dataset.p));$('menu').onclick=()=>$('side').classList.toggle('open');
-$('q').oninput=members;['fcat','farea','fstat'].forEach(i=>$(i).onchange=members);['rper','rarea','rcat'].forEach(i=>$(i).onchange=recap);['metric','kind','period','area'].forEach(i=>$(i).onchange=draw);
+const refilter=()=>{picked.clear();members()};$('q').oninput=refilter;['fcat','farea','fstat'].forEach(i=>$(i).onchange=refilter);
+$('members').onchange=e=>{const t=e.target;if(t.id==='all')Q('[data-pick]').forEach(b=>{b.checked=t.checked;t.checked?picked.add(+b.dataset.pick):picked.delete(+b.dataset.pick)});else if(t.dataset.pick)t.checked?picked.add(+t.dataset.pick):picked.delete(+t.dataset.pick);info()};
+$('bulkgo').onclick=async()=>{const status=$('bulkstat').value,ids=[...picked];if(!ids.length||!status)return alert('Pilih anggota dan status baru terlebih dahulu.');if(!confirm('Ubah status '+ids.length+' anggota menjadi '+status+'?'))return;
+if(await change(()=>api('PATCH','',{ids,status}))){picked.clear();$('bulkstat').value='';members()}};
+function exportData(kat,per){const list=data.filter(d=>(!kat||d.kategori===kat)&&(!per||d.periode===per));if(!list.length)return alert('Tidak ada data untuk pilihan ini.');
+download(['data',kat||'semua-kategori',per||'semua-periode'].join('-').replace(/[^A-Za-z0-9-]+/g,'-')+'.csv',[H,...list.map(d=>F.map(f=>d[f]))])}
+$('xgo').onclick=()=>exportData($('xcat').value,$('xper').value);
+$('tper').onclick=e=>{const p=e.target.dataset.per;if(p)exportData('',p)};
+['rper','rarea','rcat'].forEach(i=>$(i).onchange=recap);['metric','kind','period','area'].forEach(i=>$(i).onchange=draw);
 async function loadSK(){const files=await (await fetch('/api/sk')).json();if(!Array.isArray(files))throw new Error(files.error);
 table('tsk',['NAMA DOKUMEN','KATEGORI','PERIODE','AKSI'],files.map(p=>{const x=p.split('/'),u=encodeURIComponent(p);return row([esc(x.at(-1)),esc(x[1]),esc(x[2].replace(/-/g,' ')),`<a class="btn" href="/api/sk?path=${u}" target="_blank" rel="noopener">Pratinjau</a> <button class="btn" data-sk="${u}">Hapus</button>`])}))}
 async function skCall(url,opt){const r=await fetch(url,opt);if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||'Server error '+r.status);await loadSK()}

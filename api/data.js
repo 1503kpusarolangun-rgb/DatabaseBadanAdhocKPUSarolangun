@@ -28,6 +28,15 @@ export function POST(request) {
     return json({ ok: true });
   });
 }
+export function PATCH(request) {
+  return handle(request, async sql => {
+    if (!request.headers.get('content-type')?.startsWith('application/json')) return json({ error: 'Format salah' }, 415);
+    const { ids, status } = (await request.json().catch(() => null)) || {};
+    if (!Array.isArray(ids) || !ids.length || !ids.every(i => Number.isInteger(i) && i > 0) || !OK.status.includes(status)) return json({ error: 'Data tidak valid' }, 400);
+    await sql`UPDATE anggota SET data = jsonb_set(data, '{status}', to_jsonb(${status}::text)) WHERE id IN (SELECT value::int FROM jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))`;
+    return json({ ok: true });
+  });
+}
 export function DELETE(request) {
   return handle(request, async sql => {
     const q = new URL(request.url).searchParams, id = Number(q.get('id'));
