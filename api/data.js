@@ -1,6 +1,6 @@
 import { neon } from '@neondatabase/serverless';
 import { deny } from '../auth.js';
-const F = ['nama','ttl','jk','kategori','jabatan','kecamatan','desa','periode','status','hp'];
+const F = ['nama','ttl','jk','kategori','jabatan','kecamatan','desa','tps','periode','status','hp'];
 const OK = { jk: ['Laki-laki','Perempuan'], kategori: ['PPK','PPS','KPPS','Pantarlih'], status: ['Aktif','PAW','Berhenti','Tidak Aktif'] };
 async function db() {
   const sql = neon(process.env.DATABASE_URL);
@@ -21,9 +21,9 @@ export function POST(request) {
   return handle(request, async sql => {
     if (!request.headers.get('content-type')?.startsWith('application/json')) return json({ error: 'Format salah' }, 415);
     const list = await request.json().catch(() => null);
-    const valid = d => d && F.every(f => typeof d[f] === 'string' && d[f].length <= 200) && F.slice(0, 9).every(f => d[f]) && Object.keys(OK).every(k => OK[k].includes(d[k]));
+    const valid = d => d && F.every(f => typeof d[f] === 'string' && d[f].length <= 200) && F.every(f => f === 'hp' || f === 'tps' || d[f]) && (d.kategori !== 'KPPS' || d.tps) && Object.keys(OK).every(k => OK[k].includes(d[k]));
     if (!Array.isArray(list) || list.length > 1000 || !list.every(valid)) return json({ error: 'Data tidak valid' }, 400);
-    const rows = list.map(d => ({ sig: JSON.stringify(['nama','ttl','kategori','kecamatan','desa','periode'].map(f => d[f].toLowerCase())), data: Object.fromEntries(F.map(f => [f, d[f]])) }));
+    const rows = list.map(d => ({ sig: JSON.stringify([...['nama','ttl','kategori','kecamatan','desa','periode'], ...(d.tps ? ['tps'] : [])].map(f => d[f].toLowerCase())), data: Object.fromEntries(F.map(f => [f, d[f]])) }));
     await sql`INSERT INTO anggota (sig, data) SELECT x->>'sig', x->'data' FROM jsonb_array_elements(${JSON.stringify(rows)}::jsonb) x ON CONFLICT (sig) DO NOTHING`;
     return json({ ok: true });
   });
@@ -40,7 +40,12 @@ export function PATCH(request) {
 export function DELETE(request) {
   return handle(request, async sql => {
     const q = new URL(request.url).searchParams, id = Number(q.get('id'));
-    if (q.get('all') === '1') await sql`DELETE FROM anggota`;
+    if (q.get('all') === '1') {
+      const k = q.get('kategori');
+      if (!k) await sql`DELETE FROM anggota`;
+      else if (OK.kategori.includes(k)) await sql`DELETE FROM anggota WHERE data->>'kategori' = ${k}`;
+      else return json({ error: 'Kategori tidak valid' }, 400);
+    }
     else if (Number.isInteger(id) && id > 0) await sql`DELETE FROM anggota WHERE id = ${id}`;
     else return json({ error: 'ID tidak valid' }, 400);
     return json({ ok: true });
